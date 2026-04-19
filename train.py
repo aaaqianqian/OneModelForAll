@@ -73,6 +73,9 @@ class DeepFashionDataset(data.Dataset):
             if key == "hair or headwear":
                 head_name = value.split("/")[-1].replace("_rgb.jpg", ".png")
                 head = Image.open(os.path.join(self.dataroot, "images-head", head_name)).resize((self.width,self.height))
+
+        cloth_bg = np.full(np.array(cloth).shape, 255, dtype=np.uint8)
+        cloth_bg = Image.fromarray(cloth_bg)
                 
         im_pil_big = Image.open(
             os.path.join(self.dataroot, sample["target"])
@@ -101,6 +104,7 @@ class DeepFashionDataset(data.Dataset):
         result["annotation"] = cloth_annotation
         result["pose_img"] = pose_img
         result["head"] = self.transform(head)
+        result["cloth_bg"] = self.transform(cloth_bg)
 
         return result
 
@@ -253,12 +257,8 @@ class VitonHDDataset(data.Dataset):
         result = {}
         result["c_name"] = c_name
         result["image"] = image
-        # result["cloth"] = cloth_trim
-        # result["head_trim"] = head_trim
         result["cloth_pure"] = self.transform(cloth)
         result["caption"] = "model is wearing " + cloth_annotation
-        #result["caption_cloth"] = "a photo of " + cloth_annotation
-        #result["caption_head"] = "a photo of head"
         result["caption_smpl"] = "a rendering map from the 3D parametric SMPL human model"
         result["annotation"] = cloth_annotation
         result["pose_img"] = pose_img
@@ -276,11 +276,9 @@ def parse_args():
     parser.add_argument("--pretrained_model_name_or_path",type=str,default="/data/liujx/IDM-VTON/ckpt/stable-diffusion-xl-1.0-inpainting-0.1",)
     parser.add_argument("--pretrained_garmentnet_path",type=str,default="/data/liujx/IDM-VTON/ckpt/stable-diffusion-xl-base-1.0",required=False,help="Path to pretrained model or model identifier from huggingface.co/models.",)
     parser.add_argument("--checkpointing_epoch",type=int,default=10,help=("Save a checkpoint of the training state every X updates. These checkpoints are only suitable for resuming"" training using `--resume_from_checkpoint`."),)
-    # parser.add_argument("--pretrained_ip_adapter_path",type=str,default="/data/liujx/IDM-VTON/ckpt/ip_adapter/ip-adapter-plus_sdxl_vit-h.bin",help="Path to pretrained ip adapter model. If not specified weights are initialized randomly.",)
-    # parser.add_argument("--image_encoder_path",type=str,default="/data/liujx/IDM-VTON/ckpt/image_encoder",required=False,help="Path to CLIP image encoder",)
     parser.add_argument("--gradient_checkpointing",action="store_true",help="Whether or not to use gradient checkpointing to save memory at the expense of slower backward pass.",)
-    parser.add_argument("--width",type=int,default=512,)
-    parser.add_argument("--height",type=int,default=768,)
+    parser.add_argument("--width",type=int,default=768,)
+    parser.add_argument("--height",type=int,default=1024,)
     parser.add_argument("--gradient_accumulation_steps",type=int,default=1,help="Number of updates steps to accumulate before performing a backward/update pass.",)
     parser.add_argument("--logging_steps",type=int,default=5000,help=("Save a checkpoint of the training state every X updates. These checkpoints are only suitable for resuming"" training using `--resume_from_checkpoint`."),)
     parser.add_argument("--output_dir",type=str,default="output",help="The output directory where the model predictions and checkpoints will be written.",)
@@ -304,7 +302,7 @@ def parse_args():
     parser.add_argument("--adam_weight_decay", type=float, default=1e-2, help="Weight decay to use.")
     parser.add_argument("--adam_epsilon", type=float, default=1e-08, help="Epsilon value for the Adam optimizer")
     parser.add_argument("--local_rank", type=int, default=-1, help="For distributed training: local_rank")
-    parser.add_argument("--data_dir", type=str, default="/home/omnious/workspace/yisol/Dataset/VITON-HD/zalando", help="For distributed training: local_rank")
+    parser.add_argument("--data_dir", type=str, default="dataset/", help="For distributed training: local_rank")
     
     args = parser.parse_args()
     env_local_rank = int(os.environ.get("LOCAL_RANK", -1))
@@ -445,11 +443,11 @@ def main():
     
 
     train_dataloader = torch.utils.data.DataLoader(
-        train_dataset1,
+        train_dataset,
         pin_memory=True,
         batch_size=args.train_batch_size,
         num_workers=4,
-        shuffle=True,
+        sampler=sampler,
     )
     
     test_dataset1 = VitonHDDataset(
@@ -467,7 +465,7 @@ def main():
     len_1 = len(test_dataset1)
     len_2 = len(test_dataset2)
     weight_1 = len_2 / (len_1 + len_2) 
-    weight_2 = len_1 / (len_1 + len_2)  # B的权重
+    weight_2 = len_1 / (len_1 + len_2)  
     weights = [weight_1] * len_1 + [weight_2] * len_2
     sampler2 = WeightedRandomSampler(weights, num_samples=len(weights), replacement=True)
     
@@ -512,124 +510,79 @@ def main():
     drop_prob = 0.05
     for epoch in range(first_epoch, args.num_train_epochs):
         for step, batch in enumerate(train_dataloader):
+            # logging image
             with accelerator.accumulate(unet):
-            # with accelerator.accumulate(unet), accelerator.accumulate(image_proj_model):
-                
-                # if global_step % args.logging_steps == 0:
-                #     if accelerator.is_main_process:
-                #         with torch.no_grad():
-                #             with torch.cuda.amp.autocast():
-                #                 unwrapped_unet= accelerator.unwrap_model(unet)
-                #                 newpipe = TryonPipeline.from_pretrained(
-                #                     pretrained_model_name_or_path = args.pretrained_model_name_or_path,
-                #                     unet=unwrapped_unet,
-                #                     vae= vae,
-                #                     scheduler=noise_scheduler,
-                #                     tokenizer=tokenizer,
-                #                     tokenizer_2=tokenizer_2,
-                #                     text_encoder=text_encoder,
-                #                     text_encoder_2=text_encoder_2,
-                #                     torch_dtype=torch.float16,
-                #                     add_watermarker=False,
-                #                     safety_checker=None,
-                #                 ).to(accelerator.device)
-                #                 with torch.no_grad():
-                #                     for sample in test_dataloader:
+                if global_step % args.logging_steps == 0:
+                    if accelerator.is_main_process:
+                        with torch.no_grad():
+                            with torch.cuda.amp.autocast():
+                                unwrapped_unet= accelerator.unwrap_model(unet)
+                                newpipe = TryonPipeline.from_pretrained(
+                                    pretrained_model_name_or_path = args.pretrained_model_name_or_path,
+                                    unet=unwrapped_unet,
+                                    vae= vae,
+                                    scheduler=noise_scheduler,
+                                    tokenizer=tokenizer,
+                                    tokenizer_2=tokenizer_2,
+                                    text_encoder=text_encoder,
+                                    text_encoder_2=text_encoder_2,
+                                    torch_dtype=torch.float16,
+                                    add_watermarker=False,
+                                    safety_checker=None,
+                                ).to(accelerator.device)
+                                with torch.no_grad():
+                                    for sample in test_dataloader:
                                     
-                #                         prompt = sample["caption"]
+                                        prompt = sample["caption"]
 
-                #                         num_prompts = sample['cloth'].shape[0]                                        
-                #                         negative_prompt = "monochrome, lowres, bad anatomy, worst quality, low quality"
+                                        num_prompts = sample["cloth_pure"].shape[0]                                  
+                                        negative_prompt = "monochrome, lowres, bad anatomy, worst quality, low quality"
 
-                #                         if not isinstance(prompt, List):
-                #                             prompt = [prompt] * num_prompts
-                #                         if not isinstance(negative_prompt, List):
-                #                             negative_prompt = [negative_prompt] * num_prompts
+                                        if not isinstance(prompt, List):
+                                            prompt = [prompt] * num_prompts
+                                        if not isinstance(negative_prompt, List):
+                                            negative_prompt = [negative_prompt] * num_prompts
 
-                #                         with torch.inference_mode():
-                #                             (
-                #                                 prompt_embeds,
-                #                                 negative_prompt_embeds,
-                #                                 pooled_prompt_embeds,
-                #                                 negative_pooled_prompt_embeds,
-                #                             ) = newpipe.encode_prompt(
-                #                                 prompt,
-                #                                 num_images_per_prompt=1,
-                #                                 do_classifier_free_guidance=True,
-                #                                 negative_prompt=negative_prompt,
-                #                             )
+                                        with torch.inference_mode():
+                                            (
+                                                prompt_embeds,
+                                                negative_prompt_embeds,
+                                                pooled_prompt_embeds,
+                                                negative_pooled_prompt_embeds,
+                                            ) = newpipe.encode_prompt(
+                                                prompt,
+                                                num_images_per_prompt=1,
+                                                do_classifier_free_guidance=True,
+                                                negative_prompt=negative_prompt,
+                                            )
                                         
-                                        
-                #                             # prompt = sample["caption_cloth"]
-                #                             # negative_prompt = "monochrome, lowres, bad anatomy, worst quality, low quality"
+                                            generator = torch.Generator(newpipe.device).manual_seed(args.seed) if args.seed is not None else None
+                                            torch.cuda.empty_cache()
+                                            images = newpipe(
+                                                prompt_embeds=prompt_embeds,
+                                                negative_prompt_embeds=negative_prompt_embeds,
+                                                pooled_prompt_embeds=pooled_prompt_embeds,
+                                                negative_pooled_prompt_embeds=negative_pooled_prompt_embeds,
+                                                num_inference_steps=args.num_inference_steps,
+                                                generator=generator,
+                                                strength = 1.0,
+                                                pose_img = sample['pose_img'],
+                                                head = sample['head'],
+                                                cloth = sample["cloth_pure"].to(accelerator.device),
+                                                image=sample["image"].to(accelerator.device),
+                                                height=args.height,
+                                                width=args.width,
+                                                guidance_scale=args.guidance_scale,
+                                            )[0]
 
-                #                             # if not isinstance(prompt, List):
-                #                             #     prompt = [prompt] * num_prompts
-                #                             # if not isinstance(negative_prompt, List):
-                #                             #     negative_prompt = [negative_prompt] * num_prompts
+                                        os.makedirs("log_image", exist_ok=True)
 
-
-                #                             # with torch.inference_mode():
-                #                             #     (
-                #                             #         prompt_embeds_c,
-                #                             #         _,
-                #                             #         _,
-                #                             #         _,
-                #                             #     ) = newpipe.encode_prompt(
-                #                             #         prompt,
-                #                             #         num_images_per_prompt=1,
-                #                             #         do_classifier_free_guidance=False,
-                #                             #         negative_prompt=negative_prompt,
-                #                             #     )
-                                            
-                #                             # prompt = sample["caption_head"]
-                                            
-                #                             # if not isinstance(prompt, List):
-                #                             #     prompt = [prompt] * num_prompts
-                #                             # if not isinstance(negative_prompt, List):
-                #                             #     negative_prompt = [negative_prompt] * num_prompts
-                                                
-                #                             # with torch.inference_mode():
-                #                             #     (
-                #                             #         prompt_embeds_h,
-                #                             #         _,
-                #                             #         _,
-                #                             #         _,
-                #                             #     ) = newpipe.encode_prompt(
-                #                             #         prompt,
-                #                             #         num_images_per_prompt=1,
-                #                             #         do_classifier_free_guidance=False,
-                #                             #         negative_prompt=negative_prompt,
-                #                             #     )
-                                            
-
-                #                             generator = torch.Generator(newpipe.device).manual_seed(args.seed) if args.seed is not None else None
-                #                             torch.cuda.empty_cache()
-                #                             images = newpipe(
-                #                                 prompt_embeds=prompt_embeds,
-                #                                 negative_prompt_embeds=negative_prompt_embeds,
-                #                                 pooled_prompt_embeds=pooled_prompt_embeds,
-                #                                 negative_pooled_prompt_embeds=negative_pooled_prompt_embeds,
-                #                                 num_inference_steps=args.num_inference_steps,
-                #                                 generator=generator,
-                #                                 strength = 1.0,
-                #                                 pose_img = sample['pose_img'],
-                #                                 head = sample['head'],
-                #                                 # text_embeds_cloth=prompt_embeds_c,
-                #                                 # text_embeds_head=prompt_embeds_h,
-                #                                 cloth = sample["cloth_pure"].to(accelerator.device),
-                #                                 image=(sample['image']+1.0)/2.0, 
-                #                                 height=args.height,
-                #                                 width=args.width,
-                #                                 guidance_scale=args.guidance_scale,
-                #                             )[0]
-
-                #                         for i in range(len(images)):
-                #                             images[i].save(os.path.join("log_image",str(global_step)+"_"+str(i)+"_"+"test.jpg"))                                    
-                #                         break
-                #         del unwrapped_unet
-                #         del newpipe                
-                #         torch.cuda.empty_cache()      
+                                        for i in range(len(images)):
+                                            images[i].save(os.path.join("log_image",str(global_step)+"_"+str(i)+"_"+"test.jpg"))                                    
+                                        break
+                        del unwrapped_unet
+                        del newpipe                
+                        torch.cuda.empty_cache()      
                 
                 pixel_values = batch["image"].to(dtype=vae.dtype)
                 model_input = vae.encode(pixel_values).latent_dist.sample()
@@ -766,7 +719,7 @@ def main():
                     loss = loss.mean(dim=list(range(1, len(loss.shape)))) * mse_loss_weights
                     loss = loss.mean()
 
-                avg_loss = accelerator.gather(loss.repeat(args.train_batch_size)).mean()
+                avg_loss = accelerator.gather(loss.repeat(bsz)).mean()
                 train_loss += avg_loss.item() / args.gradient_accumulation_steps
 
                 
@@ -804,7 +757,6 @@ def main():
                         tokenizer_2=tokenizer_2,
                         text_encoder=text_encoder,
                         text_encoder_2=text_encoder_2,
-                        #image_encoder=image_encoder,
                         torch_dtype=torch.float16,
                         add_watermarker=False,
                         safety_checker=None,
