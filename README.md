@@ -59,9 +59,53 @@ test
 
 ## Inference
 
+Inference is provided through the unified entry script [`inference.py`](inference.py). You can choose the dataset with `--dataset {vitonhd,deepfashion}` and the generation mode with `--task_type {tryon,tryoff}`. The main required arguments are the pretrained checkpoint path, dataset root, output directory, and image resolution.
+
+```bash
+# VITON-HD try-on
+accelerate launch inference.py \
+  --dataset vitonhd \
+  --pretrained_model_name_or_path liujx233/OneModelForAll \
+  --data_dir dataset/ \
+  --output_dir result_vitonhd_tryon \
+  --width 768 \
+  --height 1024 \
+  --num_inference_steps 30 \
+  --test_batch_size 2 \
+  --guidance_scale 2.0 \
+  --task_type tryon
+```
+
+For convenience, example commands for `VITON-HD` / `DeepFashion` and `tryon` / `tryoff` are also provided in [`inference.sh`](inference.sh).
+
 ## Train
+
+Training is provided through [`train.py`](train.py), which performs mixed training on both `VITON-HD` and `DeepFashion-MultiModal` in a unified setting.
+
+```bash
+accelerate launch train.py \
+  --pretrained_model_name_or_path diffusers/stable-diffusion-xl-1.0-inpainting-0.1 \
+  --data_dir dataset/ \
+  --output_dir output/omfa_mix \
+  --width 768 \
+  --height 1024 \
+  --train_batch_size 8 \
+  --test_batch_size 8 \
+  --learning_rate 5e-6 \
+  --num_train_epochs 60 \
+  --logging_steps 5000 \
+  --checkpointing_epoch 10 \
+  --mixed_precision fp16
+```
+
+For convenience, the same launch command is also provided in [`train.sh`](train.sh).
 
 
 ## Acknowledgements
 
+Thanks [4D-Humans](https://github.com/shubham-goel/4D-Humans) for human body / SMPL estimation.
+
+Thanks [VITON-HD](https://github.com/shadow2496/VITON-HD) for providing the dataset.
+
+Thanks [DeepFashion-MultiModal](https://github.com/yumingj/DeepFashion-MultiModal) and [Parts2Whole](https://github.com/huanngzh/Parts2Whole) for providing and processing the DeepFashion-Multimodal dataset used in this project.
 

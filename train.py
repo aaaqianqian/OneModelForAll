@@ -35,12 +35,10 @@ class DeepFashionDataset(data.Dataset):
         size: Tuple[int, int] = (768, 512),
     ):
         super(DeepFashionDataset, self).__init__()
-        self.dataroot = dataroot_path + "DeepFashion-MultiModal-Parts2Whole"
+        self.dataroot = os.path.join(dataroot_path, "DeepFashion-MultiModal-Parts2Whole")
         self.phase = phase
         self.height = size[0]
         self.width = size[1]
-        self.size = size
-
 
         self.norm = transforms.Normalize([0.5], [0.5])
         self.transform = transforms.Compose(
@@ -49,22 +47,19 @@ class DeepFashionDataset(data.Dataset):
                 transforms.Normalize([0.5], [0.5]),
             ]
         )
-        self.transform2D = transforms.Compose(
-            [transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))]
-        )
         self.toTensor = transforms.ToTensor()
 
         filename = os.path.join(self.dataroot, f"{self.phase}_set.jsonl")
         
         with open(filename, "r") as f:
             self.data = [json.loads(line) for line in f if line.strip()]
-        
-        self.flip_transform = transforms.RandomHorizontalFlip(p=1)
-        self.clip_processor = CLIPImageProcessor()
     
     def __getitem__(self, index):
         sample = self.data[index]
-        cloth_annotation = ""
+        cloth_annotation = "a garment"
+        c_name = None
+        head = None
+        cloth = None
         
         for key, value in sample["appearance"].items():
             if key == "upper body clothes":
@@ -74,15 +69,20 @@ class DeepFashionDataset(data.Dataset):
                 head_name = value.split("/")[-1].replace("_rgb.jpg", ".png")
                 head = Image.open(os.path.join(self.dataroot, "images-head", head_name)).resize((self.width,self.height))
 
+        if c_name is None or cloth is None:
+            raise ValueError(f"Missing upper body clothes entry for sample: {sample}")
+        if head is None:
+            raise ValueError(f"Missing hair or headwear entry for sample: {sample}")
+
         cloth_bg = np.full(np.array(cloth).shape, 255, dtype=np.uint8)
         cloth_bg = Image.fromarray(cloth_bg)
                 
+        im_name = sample["target_id"] + ".jpg"
         im_pil_big = Image.open(
-            os.path.join(self.dataroot, sample["target"])
+            os.path.join(self.dataroot, "images", im_name)
         ).resize((self.width,self.height))
         
         image = self.toTensor(im_pil_big)
-        im_name = sample["target"].split("/")[-1]
         smpl_name = im_name.replace(".jpg", ".png")
 
         
@@ -100,8 +100,6 @@ class DeepFashionDataset(data.Dataset):
         result["image"] = image
         result["cloth_pure"] = self.transform(cloth)
         result["caption"] = "model is wearing " + cloth_annotation
-        result["caption_smpl"] = "a rendering map from the 3D parametric SMPL human model"
-        result["annotation"] = cloth_annotation
         result["pose_img"] = pose_img
         result["head"] = self.transform(head)
         result["cloth_bg"] = self.transform(cloth_bg)
@@ -122,11 +120,10 @@ class VitonHDDataset(data.Dataset):
         size: Tuple[int, int] = (512, 384),
     ):
         super(VitonHDDataset, self).__init__()
-        self.dataroot = dataroot_path + "VITON-HD"
+        self.dataroot = os.path.join(dataroot_path, "VITON-HD")
         self.phase = phase
         self.height = size[0]
         self.width = size[1]
-        self.size = size
 
 
         self.norm = transforms.Normalize([0.5], [0.5])
@@ -136,46 +133,12 @@ class VitonHDDataset(data.Dataset):
                 transforms.Normalize([0.5], [0.5]),
             ]
         )
-        self.transform2D = transforms.Compose(
-            [transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))]
-        )
         self.toTensor = transforms.ToTensor()
-
-        with open(
-            os.path.join(self.dataroot, phase, "vitonhd_" + phase + "_tagged.json"), "r"
-        ) as file1:
-            data1 = json.load(file1)
-
-        annotation_list = [
-            # "colors",
-            # "textures",
-            "sleeveLength",
-            "neckLine",
-            "item",
-        ]
-
-        self.annotation_pair = {}
-        for k, v in data1.items():
-            for elem in v:
-                annotation_str = ""
-                for template in annotation_list:
-                    for tag in elem["tag_info"]:
-                        if (
-                            tag["tag_name"] == template
-                            and tag["tag_category"] is not None
-                        ):
-                            annotation_str += tag["tag_category"]
-                            annotation_str += " "
-                self.annotation_pair[elem["file_name"]] = annotation_str
-
 
         self.order = order
 
-        self.toTensor = transforms.ToTensor()
-
         im_names = []
         c_names = []
-        dataroot_names = []
 
 
         if phase == "train":
@@ -197,23 +160,15 @@ class VitonHDDataset(data.Dataset):
 
                 im_names.append(im_name)
                 c_names.append(c_name)
-                dataroot_names.append(dataroot_path)
 
         self.im_names = im_names
         self.c_names = c_names
-        self.dataroot_names = dataroot_names
-        self.flip_transform = transforms.RandomHorizontalFlip(p=1)
-        self.clip_processor = CLIPImageProcessor()
     
     def __getitem__(self, index):
         
         c_name = self.c_names[index]
         im_name = self.im_names[index]
-        # subject_txt = self.txt_preprocess['train']("shirt")
-        if c_name in self.annotation_pair:
-            cloth_annotation = self.annotation_pair[c_name]
-        else:
-            cloth_annotation = "shirts"
+        cloth_annotation = "an upper-body garment"
         
         cloth = Image.open(os.path.join(self.dataroot, self.phase, "cloth", c_name)).resize((self.width,self.height))
         cloth_array = np.array(cloth)
@@ -225,11 +180,6 @@ class VitonHDDataset(data.Dataset):
         image = Image.open(
             os.path.join(self.dataroot, self.phase, "image", im_name)
         ).resize((self.width,self.height))
-        
-        # load parsing image
-        mask = Image.open(os.path.join(self.dataroot, self.phase, "agnostic-mask", im_name.replace('.jpg','_mask.png'))).resize((self.width,self.height))
-        mask = self.toTensor(mask)
-        mask = mask[:1]
        
         smpl_name = im_name.replace(".jpg", ".png")
         smpl_map = Image.open(
@@ -243,13 +193,7 @@ class VitonHDDataset(data.Dataset):
          
         image = self.toTensor(image)
 
-        mask = 1-mask
-
         image = self.norm(image)
-        mask[mask < 0.5] = 0
-        mask[mask >= 0.5] = 1
-
-        im_mask = image * mask
 
         pose_img =  self.norm(pose_img)
 
@@ -259,8 +203,6 @@ class VitonHDDataset(data.Dataset):
         result["image"] = image
         result["cloth_pure"] = self.transform(cloth)
         result["caption"] = "model is wearing " + cloth_annotation
-        result["caption_smpl"] = "a rendering map from the 3D parametric SMPL human model"
-        result["annotation"] = cloth_annotation
         result["pose_img"] = pose_img
         result["head"] = self.transform(head)
         result["cloth_bg"] = self.transform(cloth_bg)
@@ -273,8 +215,7 @@ class VitonHDDataset(data.Dataset):
     
 def parse_args():
     parser = argparse.ArgumentParser(description="Simple example of a training script.")
-    parser.add_argument("--pretrained_model_name_or_path",type=str,default="/data/liujx/IDM-VTON/ckpt/stable-diffusion-xl-1.0-inpainting-0.1",)
-    parser.add_argument("--pretrained_garmentnet_path",type=str,default="/data/liujx/IDM-VTON/ckpt/stable-diffusion-xl-base-1.0",required=False,help="Path to pretrained model or model identifier from huggingface.co/models.",)
+    parser.add_argument("--pretrained_model_name_or_path",type=str,default="diffusers/stable-diffusion-xl-1.0-inpainting-0.1",)
     parser.add_argument("--checkpointing_epoch",type=int,default=10,help=("Save a checkpoint of the training state every X updates. These checkpoints are only suitable for resuming"" training using `--resume_from_checkpoint`."),)
     parser.add_argument("--gradient_checkpointing",action="store_true",help="Whether or not to use gradient checkpointing to save memory at the expense of slower backward pass.",)
     parser.add_argument("--width",type=int,default=768,)
@@ -466,7 +407,7 @@ def main():
     len_2 = len(test_dataset2)
     weight_1 = len_2 / (len_1 + len_2) 
     weight_2 = len_1 / (len_1 + len_2)  
-    weights = [weight_1] * len_1 + [weight_2] * len_2
+    weights = [weight_2] * len_2 + [weight_1] * len_1
     sampler2 = WeightedRandomSampler(weights, num_samples=len(weights), replacement=True)
     
     test_dataloader = torch.utils.data.DataLoader(
@@ -535,9 +476,9 @@ def main():
                                         num_prompts = sample["cloth_pure"].shape[0]                                  
                                         negative_prompt = "monochrome, lowres, bad anatomy, worst quality, low quality"
 
-                                        if not isinstance(prompt, List):
+                                        if not isinstance(prompt, list):
                                             prompt = [prompt] * num_prompts
-                                        if not isinstance(negative_prompt, List):
+                                        if not isinstance(negative_prompt, list):
                                             negative_prompt = [negative_prompt] * num_prompts
 
                                         with torch.inference_mode():
@@ -563,13 +504,15 @@ def main():
                                                 num_inference_steps=args.num_inference_steps,
                                                 generator=generator,
                                                 strength = 1.0,
-                                                pose_img = sample['pose_img'],
-                                                head = sample['head'],
+                                                pose_img = sample['pose_img'].to(accelerator.device),
+                                                head = sample['head'].to(accelerator.device),
                                                 cloth = sample["cloth_pure"].to(accelerator.device),
+                                                cloth_bg = sample["cloth_bg"].to(accelerator.device),
                                                 image=sample["image"].to(accelerator.device),
                                                 height=args.height,
                                                 width=args.width,
                                                 guidance_scale=args.guidance_scale,
+                                                task_type="tryon",
                                             )[0]
 
                                         os.makedirs("log_image", exist_ok=True)
