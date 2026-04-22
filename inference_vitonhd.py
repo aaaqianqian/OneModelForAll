@@ -48,7 +48,8 @@ logger = get_logger(__name__, log_level="INFO")
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Simple example of a training script.")
-    parser.add_argument("--pretrained_model_name_or_path",type=str,default= "/home/ljx/0925-data3/liujx/0730/CFG-VTON/ckpt/stable-diffusion-xl-1.0-inpainting-0.1",required=False,)
+    parser.add_argument("--pretrained_model_name_or_path",type=str,default="liujx233/OneModelForAll",required=False,)
+    parser.add_argument("--dataset", type=str, default="vitonhd", choices=["vitonhd", "deepfashion"])
     parser.add_argument("--width",type=int,default=768,)
     parser.add_argument("--height",type=int,default=1024,)
     parser.add_argument("--num_inference_steps",type=int,default=30,)
@@ -141,11 +142,8 @@ class VitonHDDataset(data.Dataset):
         if phase == "train":
             filename = os.path.join(self.dataroot, f"{phase}_pairs.txt")
         else:
-            # filename = os.path.join(self.dataroot, f"{phase}_pairs.txt")
-            # filename = "data/test_unpaired0803.txt"
-            # filename = "data/mylist.txt"
-            filename = "../IDM-VTON/data/test_pair.txt"
-
+            filename = os.path.join(self.dataroot, f"{phase}_pairs.txt")
+       
 
         with open(filename, "r") as f:
             for line in f.readlines():
@@ -181,11 +179,8 @@ class VitonHDDataset(data.Dataset):
             cloth_annotation = "shirts"
         
         cloth = Image.open(os.path.join(self.dataroot, self.phase, "cloth", c_name)).resize((self.width,self.height))
-        # cloth = Image.open(os.path.join("result_vitonhd/cloth_gs2/sample", c_name)).resize((self.width,self.height))
         
-        
-        # cloth = np.full(np.array(cloth).shape, 0, dtype=np.uint8)
-        # cloth = Image.fromarray(cloth)
+
         cloth_bg = np.full(np.array(cloth).shape, 246, dtype=np.uint8)
         cloth_bg = Image.fromarray(cloth_bg)
         head = Image.open(
@@ -205,19 +200,14 @@ class VitonHDDataset(data.Dataset):
         pose_img = self.transform(smpl_map)  # [-1,1]
         
        
-        # cloth_trim =  self.clip_processor(images=cloth, return_tensors="pt").pixel_values
-        # head_trim =  self.clip_processor(images=head, return_tensors="pt").pixel_values
+       
         
         result = {}
         result["c_name"] = c_name
         result["im_name"] = im_name
         result["image"] = image
-        # result["cloth"] = cloth_trim
-        # result["head_trim"] = head_trim
         result["cloth_pure"] = self.transform(cloth)
         result["caption"] = "model is wearing " + cloth_annotation
-        #result["caption_cloth"] = "a photo of " + cloth_annotation
-        #result["caption_head"] = "a photo of head"
         result["annotation"] = cloth_annotation
         result["caption_smpl"] = "a rendering map from the 3D parametric SMPL human model"
         result["pose_img"] = pose_img
@@ -263,77 +253,58 @@ def main():
     #     args.mixed_precision = accelerator.mixed_precision
 
     # Load scheduler, tokenizer and models.
-    '''
-    noise_scheduler = DDPMScheduler.from_pretrained(args.pretrained_model_name_or_path, subfolder="scheduler",cache_dir="/ckpt/VTON/noise_scheduler")
-    vae = AutoencoderKL.from_pretrained(
-        args.pretrained_model_name_or_path,
-        subfolder="vae",
-        torch_dtype=torch.float16,
-    )
-    unet = UNet2DConditionModel.from_pretrained(
-        args.pretrained_model_name_or_path,
-        subfolder="unet",
-        torch_dtype=torch.float16,
-    )
-    image_encoder = CLIPVisionModelWithProjection.from_pretrained(
-        args.pretrained_model_name_or_path,
-        subfolder="image_encoder",
-        torch_dtype=torch.float16,
-    )
-    unet_encoder = UNet2DConditionModel_ref.from_pretrained(
-        args.pretrained_model_name_or_path,
-        subfolder="unet_encoder",
-        torch_dtype=torch.float16,
-    )
-    text_encoder_one = CLIPTextModel.from_pretrained(
-        args.pretrained_model_name_or_path,
-        subfolder="text_encoder",
-        torch_dtype=torch.float16,
-    )
-    text_encoder_two = CLIPTextModelWithProjection.from_pretrained(
-        args.pretrained_model_name_or_path,
-        subfolder="text_encoder_2",
-        torch_dtype=torch.float16,
-    )
-    '''
+    component_root = f"{args.dataset}"
     tokenizer_one = AutoTokenizer.from_pretrained(
         args.pretrained_model_name_or_path,
-        subfolder="tokenizer",
+        subfolder=f"{component_root}/tokenizer",
         revision=None,
         use_fast=False,
     )
     tokenizer_two = AutoTokenizer.from_pretrained(
         args.pretrained_model_name_or_path,
-        subfolder="tokenizer_2",
+        subfolder=f"{component_root}/tokenizer_2",
         revision=None,
         use_fast=False,
     )
-    
-    noise_scheduler = DDPMScheduler.from_pretrained("/home/ljx/0925-data3/liujx/IDM-VTON/result_ckpt_large5/checkpoint-45000step/scheduler")
-    unet = UNet2DConditionModel.from_pretrained("/home/ljx/0925-data3/liujx/IDM-VTON/result_ckpt_large_df/checkpoint-120000step/unet")
-    vae = AutoencoderKL.from_pretrained("/home/ljx/0925-data3/liujx/IDM-VTON/result_ckpt_large5/checkpoint-45000step/vae")
-    text_encoder_one = CLIPTextModel.from_pretrained("/home/ljx/0925-data3/liujx/IDM-VTON/result_ckpt_large5/checkpoint-45000step/text_encoder")
-    text_encoder_two = CLIPTextModelWithProjection.from_pretrained("/home/ljx/0925-data3/liujx/IDM-VTON/result_ckpt_large5/checkpoint-45000step/text_encoder_2")
-    # tokenizer_one = AutoTokenizer.from_pretrained("result_ckpt_oneunet/checkpoint-45000step/tokenizer")
-    # tokenizer_two = AutoTokenizer.from_pretrained("result_ckpt_oneunet/checkpoint-45000step/tokenizer_2")
+
+    noise_scheduler = DDPMScheduler.from_pretrained(
+        args.pretrained_model_name_or_path,
+        subfolder=f"{component_root}/scheduler",
+    )
+    unet = UNet2DConditionModel.from_pretrained(
+        args.pretrained_model_name_or_path,
+        subfolder=f"{component_root}/unet",
+        torch_dtype=torch.float16,
+    )
+    vae = AutoencoderKL.from_pretrained(
+        args.pretrained_model_name_or_path,
+        subfolder=f"{component_root}/vae",
+        torch_dtype=torch.float16,
+    )
+    text_encoder_one = CLIPTextModel.from_pretrained(
+        args.pretrained_model_name_or_path,
+        subfolder=f"{component_root}/text_encoder",
+        torch_dtype=torch.float16,
+    )
+    text_encoder_two = CLIPTextModelWithProjection.from_pretrained(
+        args.pretrained_model_name_or_path,
+        subfolder=f"{component_root}/text_encoder_2",
+        torch_dtype=torch.float16,
+    )
 
     
 
     # Freeze vae and text_encoder and set unet to trainable
     unet.requires_grad_(False)
     vae.requires_grad_(False)
-    #image_encoder.requires_grad_(False)
-    #unet_encoder.requires_grad_(False)
     text_encoder_one.requires_grad_(False)
     text_encoder_two.requires_grad_(False)
     
-    #unet_encoder.to(accelerator.device, weight_dtype)
+
     vae.to(accelerator.device, weight_dtype)
     text_encoder_one.to(accelerator.device, dtype=weight_dtype)
     text_encoder_two.to(accelerator.device, dtype=weight_dtype)
-    #image_encoder.to(accelerator.device, dtype=weight_dtype)
     unet.eval()
-    #unet_encoder.eval()
 
     
     
@@ -375,7 +346,6 @@ def main():
             tokenizer = tokenizer_one,
             tokenizer_2 = tokenizer_two,
             scheduler = noise_scheduler,
-            #image_encoder=image_encoder,
             torch_dtype=torch.float16,
     ).to(accelerator.device)
 
@@ -391,13 +361,6 @@ def main():
             with torch.no_grad():
                 for idx, sample in enumerate(test_dataloader):
 
-                    # if idx > 20:
-                    #     break
-                    # if idx <= 600:
-                    #     continue
-
-                    print(idx)
-                    
                     prompt = sample["caption"]
                     num_prompts = sample['cloth_pure'].shape[0]                                        
                     negative_prompt = "monochrome, lowres, bad anatomy, worst quality, low quality"

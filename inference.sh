@@ -3,8 +3,9 @@
 set -e
 
 # VITON-HD try-on
-accelerate launch inference_vitonhd.py \
-  --pretrained_model_name_or_path "" \
+accelerate launch inference.py \
+  --dataset "vitonhd" \
+  --pretrained_model_name_or_path "liujx233/OneModelForAll" \
   --width 768 \
   --height 1024 \
   --num_inference_steps 30 \
@@ -16,8 +17,9 @@ accelerate launch inference_vitonhd.py \
   --task_type "tryon"
 
 # VITON-HD try-off
-accelerate launch inference_vitonhd.py \
-  --pretrained_model_name_or_path "" \
+accelerate launch inference.py \
+  --dataset "vitonhd" \
+  --pretrained_model_name_or_path "liujx233/OneModelForAll" \
   --width 768 \
   --height 1024 \
   --num_inference_steps 30 \
@@ -29,8 +31,9 @@ accelerate launch inference_vitonhd.py \
   --task_type "tryoff"
 
 # DeepFashion try-on
-accelerate launch inference_df.py \
-  --pretrained_model_name_or_path "" \
+accelerate launch inference.py \
+  --dataset "deepfashion" \
+  --pretrained_model_name_or_path "liujx233/OneModelForAll" \
   --width 768 \
   --height 1024 \
   --num_inference_steps 30 \
@@ -43,8 +46,9 @@ accelerate launch inference_df.py \
   --task_type "tryon"
 
 # DeepFashion try-off
-accelerate launch inference_df.py \
-  --pretrained_model_name_or_path "" \
+accelerate launch inference.py \
+  --dataset "deepfashion" \
+  --pretrained_model_name_or_path "liujx233/OneModelForAll" \
   --width 768 \
   --height 1024 \
   --num_inference_steps 30 \

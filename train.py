@@ -482,9 +482,6 @@ def main():
         args.max_train_steps = args.num_train_epochs * num_update_steps_per_epoch
         overrode_max_train_steps = True
 
-
-    # unet,image_proj_model,unet_encoder,image_encoder,optimizer,train_dataloader,test_dataloader = accelerator.prepare(unet, image_proj_model,unet_encoder,image_encoder,optimizer,train_dataloader,test_dataloader)
-    # unet,image_proj_model, image_encoder,optimizer,train_dataloader,test_dataloader = accelerator.prepare(unet, image_proj_model, image_encoder,optimizer,train_dataloader,test_dataloader)
     unet, optimizer,train_dataloader,test_dataloader = accelerator.prepare(unet, optimizer,train_dataloader,test_dataloader)
     
     initial_global_step = 0
@@ -610,7 +607,6 @@ def main():
                 # Sample noise that we'll add to the latents
                 noise_model = torch.randn_like(model_input)
                 noise_cloth = torch.randn_like(cloth_values)
-                # noise_head = torch.randn_like(head_values)
                 timesteps = torch.randint(
                         0, noise_scheduler.config.num_train_timesteps, (bsz,), device=model_input.device
                 )
@@ -680,8 +676,7 @@ def main():
                     
                 # add cond
                 unet_added_cond_kwargs = {"text_embeds": pooled_text_embeds, "time_ids": add_time_ids}
-                # unet_added_cond_kwargs["image_embeds"] = ip_tokens
-
+               
                 noise_pred = unet(latent_model_input, timesteps, encoder_hidden_states,added_cond_kwargs=unet_added_cond_kwargs, head=head_values, cloth=cloth_values, select_idx=select_idx, ).sample
 
                 noise = (
@@ -807,7 +802,6 @@ def main():
                     tokenizer_2=tokenizer_2,
                     text_encoder=text_encoder,
                     text_encoder_2=text_encoder_2,
-                    #image_encoder=image_encoder,
                     torch_dtype=torch.float16,
                     add_watermarker=False,
                     safety_checker=None,

@@ -370,7 +370,6 @@ class StableDiffusionXLInpaintPipeline(
         "text_encoder_2",
         "image_encoder",
         "feature_extractor",
-        "unet_encoder",
     ]
     _callback_tensor_inputs = [
         "latents",
@@ -392,7 +391,6 @@ class StableDiffusionXLInpaintPipeline(
         tokenizer: CLIPTokenizer,
         tokenizer_2: CLIPTokenizer,
         unet: UNet2DConditionModel,
-        unet_encoder: UNet2DConditionModel,
         scheduler: KarrasDiffusionSchedulers,
         image_encoder: CLIPVisionModelWithProjection = None,
         feature_extractor: CLIPImageProcessor = None,
@@ -409,7 +407,6 @@ class StableDiffusionXLInpaintPipeline(
             tokenizer_2=tokenizer_2,
             unet=unet,
             image_encoder=image_encoder,
-            unet_encoder=unet_encoder,
             feature_extractor=feature_extractor,
             scheduler=scheduler,
         )
@@ -1859,13 +1856,7 @@ class StableDiffusionXLInpaintPipeline(
                 added_cond_kwargs = {"text_embeds": add_text_embeds, "time_ids": add_time_ids}
                 if ip_adapter_image is not None:
                     added_cond_kwargs["image_embeds"] = image_embeds
-                # down,reference_features = self.UNet_Encoder(cloth,t, text_embeds_cloth,added_cond_kwargs= {"text_embeds": pooled_prompt_embeds_c, "time_ids": add_time_ids},return_dict=False)
-                #down,reference_features = self.unet_encoder(cloth,t, text_embeds_cloth,return_dict=False)
-                #down,reference_features2 = self.unet_encoder(head,t, text_embeds_head,return_dict=False)
-                # down,reference_features = self.unet_encoder(pose_img,t, text_embeds_smpl,return_dict=False)
                 
-                # if self.do_classifier_free_guidance:
-                #     reference_features = [torch.cat([torch.zeros_like(d), d]) for d in reference_features]
 
                 noise_pred = self.unet(
                     latent_model_input,

@@ -765,27 +765,10 @@ class UNet2DConditionModel(ModelMixin, ConfigMixin, UNet2DConditionLoadersMixin)
                 positive_len=positive_len, out_dim=cross_attention_dim, feature_type=feature_type
             )
 
-
-
-        from ip_adapter.attention_processor import IPAttnProcessor2_0 as IPAttnProcessor, AttnProcessor2_0 as AttnProcessor
-
         attn_procs = {}
         for name in self.attn_processors.keys():
             attn_procs[name] = AttnProcessor()
-            # cross_attention_dim = None if name.endswith("attn1.processor") else self.config.cross_attention_dim
-            # if name.startswith("mid_block"):
-            #     hidden_size = self.config.block_out_channels[-1]
-            # elif name.startswith("up_blocks"):
-            #     block_id = int(name[len("up_blocks.")])
-            #     hidden_size = list(reversed(self.config.block_out_channels))[block_id]
-            # elif name.startswith("down_blocks"):
-            #     block_id = int(name[len("down_blocks.")])
-            #     hidden_size = self.config.block_out_channels[block_id]
-            # if cross_attention_dim is None:
-            #     attn_procs[name] = AttnProcessor()
-            # else:
-            #     layer_name = name.split(".processor")[0]
-            #     attn_procs[name] = IPAttnProcessor(hidden_size=hidden_size, cross_attention_dim=cross_attention_dim, num_tokens=16)
+         
         self.set_attn_processor(attn_procs)
 
 
