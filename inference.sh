@@ -39,7 +39,6 @@ accelerate launch inference.py \
   --num_inference_steps 30 \
   --output_dir "result_df_tryon" \
   --data_dir "dataset/" \
-  --test_json "" \
   --seed 42 \
   --test_batch_size 2 \
   --guidance_scale 2.0 \
@@ -54,7 +53,6 @@ accelerate launch inference.py \
   --num_inference_steps 30 \
   --output_dir "result_df_tryoff" \
   --data_dir "dataset/" \
-  --test_json "" \
   --seed 42 \
   --test_batch_size 2 \
   --guidance_scale 2.0 \

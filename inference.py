@@ -51,7 +51,6 @@ def parse_args():
     parser.add_argument("--output_dir", type=str, default="result")
     parser.add_argument("--unpaired", action="store_true")
     parser.add_argument("--data_dir", type=str, default="dataset/")
-    parser.add_argument("--test_json", type=str, default="")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--test_batch_size", type=int, default=4)
     parser.add_argument("--guidance_scale", type=float, default=2.0)
@@ -92,26 +91,11 @@ class VitonHDDataset(data.Dataset):
             ]
         )
 
-        with open(os.path.join(self.dataroot, phase, f"vitonhd_{phase}_tagged.json"), "r") as file1:
-            data1 = json.load(file1)
-
-        annotation_list = ["sleeveLength", "neckLine", "item"]
-        self.annotation_pair = {}
-        for _, value in data1.items():
-            for elem in value:
-                annotation_str = ""
-                for template in annotation_list:
-                    for tag in elem["tag_info"]:
-                        if tag["tag_name"] == template and tag["tag_category"] is not None:
-                            annotation_str += tag["tag_category"]
-                            annotation_str += " "
-                self.annotation_pair[elem["file_name"]] = annotation_str.strip()
-
         self.im_names = []
         self.c_names = []
         filename = os.path.join(self.dataroot, f"{phase}_pairs.txt")
-        with open(filename, "r") as file1:
-            for line in file1.readlines():
+        with open(filename, "r") as file:
+            for line in file.readlines():
                 if phase == "train":
                     im_name, _ = line.strip().split()
                     c_name = im_name
@@ -127,7 +111,7 @@ class VitonHDDataset(data.Dataset):
     def __getitem__(self, index):
         c_name = self.c_names[index]
         im_name = self.im_names[index]
-        cloth_annotation = self.annotation_pair.get(c_name, "shirts")
+        cloth_annotation = "an upper-body garment"
 
         cloth = Image.open(os.path.join(self.dataroot, self.phase, "cloth", c_name)).resize((self.width, self.height))
         cloth_bg = Image.fromarray(np.full(np.array(cloth).shape, 246, dtype=np.uint8))
@@ -143,8 +127,6 @@ class VitonHDDataset(data.Dataset):
             "image": self.transform(image),
             "cloth_pure": self.transform(cloth),
             "caption": "model is wearing " + cloth_annotation,
-            "annotation": cloth_annotation,
-            "caption_smpl": "a rendering map from the 3D parametric SMPL human model",
             "pose_img": self.transform(smpl_map),
             "head": self.transform(head),
             "cloth_bg": self.transform(cloth_bg),
@@ -159,7 +141,6 @@ class DeepFashionDataset(data.Dataset):
         self,
         dataroot_path: str,
         phase: Literal["train", "test"],
-        test_json: str,
         size: Tuple[int, int] = (1024, 768),
     ):
         super().__init__()
@@ -175,12 +156,13 @@ class DeepFashionDataset(data.Dataset):
             ]
         )
 
-        with open(test_json, "r") as file1:
-            self.data = [json.loads(line) for line in file1 if line.strip()]
+        filename = os.path.join(self.dataroot, f"{self.phase}_set.jsonl")
+        with open(filename, "r") as file:
+            self.data = [json.loads(line) for line in file if line.strip()]
 
     def __getitem__(self, index):
         sample = self.data[index]
-        cloth_annotation = ""
+        cloth_annotation = "a garment"
         c_name = None
         head = None
         cloth = None
@@ -200,7 +182,6 @@ class DeepFashionDataset(data.Dataset):
 
         cloth_bg = Image.fromarray(np.full(np.array(cloth).shape, 255, dtype=np.uint8))
         im_name = sample["target_id"] + ".jpg"
-        ref_name = sample["reference_id"]
         image = Image.open(os.path.join(self.dataroot, "images", im_name)).resize((self.width, self.height))
         smpl_map = Image.open(
             os.path.join(self.dataroot, "images-smpl", sample["target_id"] + ".png")
@@ -208,13 +189,10 @@ class DeepFashionDataset(data.Dataset):
 
         return {
             "c_name": c_name,
-            "ref_name": ref_name,
             "im_name": im_name,
             "image": self.transform(image),
             "cloth_pure": self.transform(cloth),
             "caption": "model is wearing " + cloth_annotation,
-            "annotation": cloth_annotation,
-            "caption_smpl": "a rendering map from the 3D parametric SMPL human model",
             "pose_img": self.transform(smpl_map),
             "head": self.transform(head),
             "cloth_bg": self.transform(cloth_bg),
@@ -233,13 +211,9 @@ def build_dataset(args):
             size=(args.height, args.width),
         )
 
-    if not args.test_json:
-        raise ValueError("--test_json is required when --dataset deepfashion")
-
     return DeepFashionDataset(
         dataroot_path=args.data_dir,
         phase="test",
-        test_json=args.test_json,
         size=(args.height, args.width),
     )
 
@@ -325,7 +299,6 @@ def main():
 
     if accelerator.is_main_process and args.output_dir is not None:
         os.makedirs(args.output_dir, exist_ok=True)
-        os.makedirs(os.path.join(args.output_dir, "sample"), exist_ok=True)
 
     weight_dtype = torch.float16
     (
@@ -415,17 +388,10 @@ def main():
                         task_type=args.task_type,
                     )[0]
 
-                cloth = sample["cloth_pure"].to(accelerator.device) * 0.5 + 0.5
-                pose_img = ((sample["pose_img"] + 1.0) / 2.0).to(accelerator.device)
-                ori_image = ((sample["image"] + 1.0) / 2.0).to(accelerator.device)
-                head = ((sample["head"] + 1.0) / 2.0).to(accelerator.device)
-
                 for i in range(len(images)):
                     x_sample = pil_to_tensor(images[i]).to(accelerator.device)
-                    result = torch.cat((ori_image[i], head[i], cloth[i], pose_img[i], x_sample), dim=2)
                     save_name = f"{sample['im_name'][i].replace('.jpg', '')}_{sample['c_name'][i]}"
-                    torchvision.utils.save_image(result, os.path.join(args.output_dir, save_name))
-                    torchvision.utils.save_image(x_sample, os.path.join(args.output_dir, "sample", save_name))
+                    torchvision.utils.save_image(x_sample, os.path.join(args.output_dir, save_name))
 
 
 if __name__ == "__main__":
