@@ -79,7 +79,7 @@ test
 ### DeepFashion-Multimodal
 
 You can download the preprocessed DeepFashion-Multimodal dataset from [DeepFashion-MultiModal-Parts2Whole](https://huggingface.co/datasets/huanngzh/DeepFashion-MultiModal-Parts2Whole).
-Our preprocessed supplementary data can be downloaded from [here]().
+Our preprocessed supplementary data can be downloaded from [here](https://huggingface.co/datasets/liujx233/OneModelForAll_Preprocessed_Tryon_Data).
 
 
 
