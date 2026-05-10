@@ -205,3 +205,8 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+preprocess/4D-Humans/
+preprocess/outputs/
+datasets/*
+!datasets/README.md

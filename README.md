@@ -32,10 +32,32 @@ conda activate omfa
 
 ## Data preparation
 
+### SMPL map preprocessing
+
+We use [4D-Humans](https://github.com/shubham-goel/4D-Humans) to estimate SMPL body information and generate the `image-smpl` maps used by this project. Please clone the official 4D-Humans repository under `preprocess/` first:
+
+```bash
+cd preprocess/
+git clone https://github.com/shubham-goel/4D-Humans.git 
+```
+
+Then follow the official 4D-Humans installation instructions and run our preprocessing wrapper:
+
+```bash
+python preprocess/demo.py \
+  --img_folder datasets/VITON-HD/train/image \
+  --out_folder datasets/VITON-HD/train/image-smpl \
+  --person_select largest \
+  --no_save_npz
+```
+
+The wrapper reuses the official 4D-Humans `hmr2` pipeline and pretrained models. We do not redistribute 4D-Humans code or model weights in this repository.
+
 ### VITON-HD
 You can download VITON-HD dataset from [VITON-HD](https://github.com/shadow2496/VITON-HD).
+Our preprocessed supplementary data can be downloaded from [here]().
 
-Structure of the Dataset directory should be as follows.
+After preprocessing the SMPL map and head segmented image, the dataset directory should be organized as follows.
 
 ```
 train
@@ -55,6 +77,25 @@ test
 ```
 
 ### DeepFashion-Multimodal
+
+You can download the preprocessed DeepFashion-Multimodal dataset from [DeepFashion-MultiModal-Parts2Whole](https://huggingface.co/datasets/huanngzh/DeepFashion-MultiModal-Parts2Whole).
+Our preprocessed supplementary data can be downloaded from [here]().
+
+
+
+
+```
+DeepFashion-MultiModal-Parts2Whole
+|-- images
+|-- images-smpl
+|-- images-head
+|-- cloth
+|-- train_set.jsonl
+|-- test_set.jsonl
+|-- ...
+```
+
+
 
 
 ## Inference
@@ -108,4 +149,3 @@ Thanks [4D-Humans](https://github.com/shubham-goel/4D-Humans) for human body / S
 Thanks [VITON-HD](https://github.com/shadow2496/VITON-HD) for providing the dataset.
 
 Thanks [DeepFashion-MultiModal](https://github.com/yumingj/DeepFashion-MultiModal) and [Parts2Whole](https://github.com/huanngzh/Parts2Whole) for providing and processing the DeepFashion-Multimodal dataset used in this project.
-
