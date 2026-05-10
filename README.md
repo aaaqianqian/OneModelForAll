@@ -26,7 +26,7 @@ Star ⭐ us if you like it!
 git clone https://github.com/aaaqianqian/OneModelForAll.git
 cd OneModelForAll
 
-conda env create -f environment.yaml
+conda env create -f environment.yml
 conda activate omfa
 ```
 
